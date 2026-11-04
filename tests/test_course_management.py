@@ -17,6 +17,7 @@ from scripts.management.course_config import (
   resolve_target,
 )
 from scripts.management.manage_course import build_parser
+from scripts.management.course_image import course_image_settings
 from scripts.management.student_repositories import (
   StudentRepository,
   _build_publication_tree,
@@ -177,6 +178,34 @@ def test_publish_base_cli_exposes_unified_workflow_flags() -> None:
 
   assert args.per_student_repos
   assert not args.skip_add_students
+
+
+def test_publish_base_cli_can_request_course_image() -> None:
+  args = build_parser().parse_args([
+    "publish-base",
+    "--target",
+    "fall2026",
+    "--publish-course-image",
+  ])
+
+  assert args.publish_course_image
+
+
+def test_course_image_settings_default_tag_to_cohort_slug() -> None:
+  settings = course_image_settings({
+    "cohort_slug": "cst334online",
+    "course_image": {
+      "base_image": "samogden/cst334:latest",
+      "repository": "samogden/cst334",
+    },
+  })
+
+  assert settings == {
+    "base_image": "samogden/cst334:latest",
+    "repository": "samogden/cst334",
+    "tag": "cst334online",
+    "platforms": "linux/amd64,linux/arm64",
+  }
 
 
 def test_instructor_github_username_is_optional_and_adds_team_maintainer() -> None:

@@ -25,6 +25,7 @@ from .course_config import (
   render_tree,
   resolve_target,
 )
+from .course_image import course_image_settings, publish_course_image
 from .git_helpers import GitHelper
 from .publish_repo import remove_template_sources, validate_dirty_state
 from .student_team_management import github_client, invite_by_email, read_student_emails
@@ -367,11 +368,15 @@ def publish_base(
   keep_temp: bool,
   per_student_repos: bool = False,
   skip_add_students: bool = False,
+  publish_course_image_requested: bool = False,
 ) -> int:
   if per_student_repos and skip_add_students:
     raise ConfigError("--per-student-repos cannot be used with --skip-add-students")
 
   resolved = resolve_target(config, target)
+  image_settings = course_image_settings(resolved)
+  if publish_course_image_requested and image_settings is None:
+    raise ConfigError("--publish-course-image requires course_image configuration for this target")
   settings = repository_settings(resolved)
   staff = staff_members(resolved)
   emails = [] if skip_add_students else _require_student_emails(resolved, target)
@@ -401,7 +406,7 @@ def publish_base(
   if not dry_run:
     gh = github_client()
     org = gh.get_organization(settings["github_org"])
-    base_repo, _ = _get_or_create_repo(
+    base_repo, base_repo_created = _get_or_create_repo(
       org,
       settings["base_repo_name"],
       f"Student materials for {settings['course_code']} {settings['cohort_slug']}",
@@ -497,6 +502,16 @@ def publish_base(
     if instructor:
       _add_team_maintainer(gh, staff_team, instructor)
     base_repo.edit(default_branch=settings["index_branch"])
+
+  should_publish_image = publish_course_image_requested
+  if base_repo_created and image_settings is not None and not should_publish_image:
+    should_publish_image = True
+    warn(
+      "This is a new base repository; automatically publishing its configured course image. "
+      "Anyone who can pull that image can clone this cohort base."
+    )
+  if should_publish_image:
+    publish_course_image(source_root, resolved, base_repo, publication_branch)
 
   success(f"Published {settings['base_repo_name']}:{publication_branch}")
   return 0
@@ -740,4 +755,5 @@ def run_publish_base(args: argparse.Namespace) -> int:
     keep_temp=args.keep_temp,
     per_student_repos=args.per_student_repos,
     skip_add_students=args.skip_add_students,
+    publish_course_image_requested=args.publish_course_image,
   )

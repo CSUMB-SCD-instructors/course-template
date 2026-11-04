@@ -54,6 +54,11 @@ Run `python scripts/manage_course.py <command> --help` for command-specific opti
   )
   base.add_argument("--dry-run", action="store_true", help="Build and review without pushing")
   base.add_argument("--keep-temp", action="store_true", help="Keep the generated temporary clone")
+  base.add_argument(
+    "--publish-course-image",
+    action="store_true",
+    help="Build and push the configured image that can clone this cohort base",
+  )
 
   syllabus = subparsers.add_parser("sync-syllabus", help="Render and sync syllabi to a syllabi repository")
   syllabus.add_argument("--config", default=DEFAULT_CONFIG_PATH, help="Use custom YAML configuration file")

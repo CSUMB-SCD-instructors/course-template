@@ -64,6 +64,38 @@ Build an image from `docker/Dockerfile` with an explicit registry tag:
 ./scripts/build_docker.sh --image ghcr.io/OWNER/{{ course_code | lower }}:latest
 ```
 
+## Optional course-access image
+
+Configure `course_image` under `defaults` (or for an individual target) in
+`course-config.yaml` to publish a small wrapper
+around an existing course image. It provides `get-course-repo [destination]`,
+which clones the private cohort base with a read-only repository deploy key.
+Anyone who can pull this image can read that base repository; do not put
+solutions, grading credentials, or student repositories in it. The first
+publication of a configured cohort creates its image automatically; publish a
+new wrapper/key later with:
+
+```yaml
+defaults:
+  course_image:
+    base_image: samogden/{{ course_code | lower }}:latest
+    repository: samogden/{{ course_code | lower }}
+    # tag defaults to the cohort slug
+```
+
+Students can then mount a workspace and use a destination of their choice:
+
+```bash
+docker run --rm -it -v "$PWD:/tmp/hw" samogden/{{ course_code | lower }}:{{ cohort_slug }}
+get-course-repo /tmp/hw/{{ course_code | lower }}-homework
+```
+
+To rotate the read-only deploy key and publish a new wrapper later:
+
+```bash
+python scripts/manage_course.py publish-base --target {{ cohort_slug }} --publish-course-image
+```
+
 The helper supports ordinary Dockerfiles by default. For a multi-stage
 Dockerfile, add `--target <stage>`. To test one platform locally without
 pushing, use `--platforms linux/arm64 --no-push --load` (choose the platform

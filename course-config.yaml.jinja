@@ -44,6 +44,13 @@ defaults:
     # Keep this private. It derives the stable STUDENT_TOKEN committed to each
     # student's private repository; use a long random value, not a guessable salt.
     token_secret: "CHANGE_ME"
+  # Optional private base-repository access image. When configured, a newly
+  # created cohort base automatically publishes this wrapper; later releases
+  # use `publish-base --publish-course-image`.
+  # course_image:
+  #   base_image: samogden/{{ course_code | lower }}:latest
+  #   repository: samogden/{{ course_code | lower }}
+  #   # tag defaults to the cohort slug, e.g. cst334online.
 
 # Syllabus synchronization renders one publication for each mode. Keep
 # course-facing syllabus settings (including published_course_code) here;

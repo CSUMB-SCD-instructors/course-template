@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: get-course-repo [destination]" >&2
+  echo "Clone or update the course repository. The default destination is /tmp/hw/$COURSE_REPO_NAME." >&2
+}
+
+if [[ $# -gt 1 ]]; then
+  usage
+  exit 2
+fi
+
+destination=${1:-"/tmp/hw/$COURSE_REPO_NAME"}
+key_dir="${XDG_RUNTIME_DIR:-/tmp}/course-access-${UID}"
+key_path="$key_dir/deploy_key"
+known_hosts="$key_dir/known_hosts"
+
+for command in git ssh; do
+  command -v "$command" >/dev/null 2>&1 || {
+    echo "get-course-repo requires $command, but it is not installed in this image." >&2
+    exit 1
+  }
+done
+
+# Course images are often run with --user to keep bind-mounted files owned by
+# the host student. Copying the distributed key here lets SSH enforce 0600 for
+# that runtime user without requiring the image itself to run as root.
+install -d -m 700 "$key_dir"
+if [[ ! -f "$key_path" ]]; then
+  cp "$COURSE_ACCESS_KEY" "$key_path"
+  chmod 600 "$key_path"
+fi
+if [[ ! -f "$known_hosts" ]]; then
+  # GitHub's published ED25519 host key. Do not use ssh-keyscan here: this
+  # image is deliberately distributing a credential and must authenticate the
+  # host before offering it.
+  printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$known_hosts"
+  chmod 600 "$known_hosts"
+fi
+
+ssh_command="ssh -i $key_path -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts"
+
+configure_repository() {
+  git -C "$destination" config core.sshCommand "$ssh_command"
+}
+
+if [[ -e "$destination" ]]; then
+  if [[ ! -d "$destination/.git" ]]; then
+    echo "Refusing to overwrite '$destination': it is not a Git checkout." >&2
+    exit 1
+  fi
+  origin=$(git -C "$destination" remote get-url origin 2>/dev/null || true)
+  if [[ "$origin" != "$COURSE_REPO_SSH_URL" ]]; then
+    echo "Refusing to update '$destination': its origin is not this course repository." >&2
+    exit 1
+  fi
+  configure_repository
+  git -C "$destination" pull --ff-only
+  exit 0
+fi
+
+mkdir -p "$(dirname "$destination")"
+GIT_SSH_COMMAND="$ssh_command" git clone --branch "$COURSE_REPO_BRANCH" --single-branch "$COURSE_REPO_SSH_URL" "$destination"
+configure_repository
+echo "Course repository is ready at $destination"

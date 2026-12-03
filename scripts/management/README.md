@@ -38,6 +38,17 @@ docstrings. Use
 `mode: python-function-stubs` when you want to be explicit. Other redaction
 modes, such as `c-function-stubs`, must still be named explicitly.
 
+`c-function-stubs` requires [Universal Ctags](https://ctags.io/) built with JSON
+support. The command checks `ctags --list-features` for `json` the first time C
+redaction is needed. No specific version is pinned. Python redaction does not
+require ctags.
+
+On macOS, install it with `brew install universal-ctags` and ensure Homebrew's
+`bin` directory (typically `/opt/homebrew/bin` on Apple Silicon or
+`/usr/local/bin` on Intel) precedes `/usr/bin` on `PATH`. The ctags supplied by
+Xcode is unsuitable. Use `command -v ctags` and `ctags --list-features` to verify
+which executable will run and that it lists `json`.
+
 To keep a particular Python function, add `# redaction: keep` immediately
 before its definition. The marker may also appear immediately before the
 function's decorators.

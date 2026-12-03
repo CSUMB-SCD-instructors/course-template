@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
 
 import pytest
 from git import Repo
@@ -117,6 +118,51 @@ def test_python_redaction_can_keep_marked_functions(tmp_path: Path) -> None:
   assert source.read_text(encoding="utf-8") == (
     """# redaction: keep\ndef public():\n  return \"visible\"\n\n# redaction: keep\n@decorator\ndef decorated():\n  return \"also visible\"\n\ndef private():\n  raise NotImplementedError\n"""
   )
+
+
+@pytest.fixture
+def ctags_check_cache():
+  course_config._require_ctags_json.cache_clear()
+  yield
+  course_config._require_ctags_json.cache_clear()
+
+
+def test_ctags_json_check_runs_once_and_parses_functions(
+  monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ctags_check_cache,
+) -> None:
+  calls = []
+
+  def run(command, **kwargs):
+    calls.append(command)
+    if command == ["ctags", "--list-features"]:
+      output = "#NAME DESCRIPTION\nregex Regular expressions\njson JSON output\n"
+    else:
+      output = '{"_type":"tag","kind":"function","name":"f","line":1,"end":3}\n'
+    return subprocess.CompletedProcess(command, 0, stdout=output)
+
+  monkeypatch.setattr(course_config.subprocess, "run", run)
+  for name in ("one.c", "two.c"):
+    functions = course_config._parse_ctags_functions(tmp_path / name)
+    assert functions[0]["name"] == "f"
+  assert calls.count(["ctags", "--list-features"]) == 1
+  assert len(calls) == 3
+
+
+@pytest.mark.parametrize("failure", ["missing", "unsupported", "no-json"])
+def test_ctags_check_rejects_incompatible_installations_before_parsing(
+  monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ctags_check_cache, failure: str,
+) -> None:
+  def run(command, **kwargs):
+    assert command == ["ctags", "--list-features"]
+    if failure == "missing":
+      raise FileNotFoundError("ctags")
+    if failure == "unsupported":
+      raise subprocess.CalledProcessError(1, command, stderr="unknown option")
+    return subprocess.CompletedProcess(command, 0, stdout="regex\n")
+
+  monkeypatch.setattr(course_config.subprocess, "run", run)
+  with pytest.raises(course_config.RedactionError, match="Universal Ctags with JSON support"):
+    course_config._parse_ctags_functions(tmp_path / "starter.c")
 
 
 def test_c_redaction_preserves_multiline_signature(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

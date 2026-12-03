@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import subprocess
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -273,7 +274,29 @@ def prune_tree(root: Path, config: dict[str, Any], target: str) -> list[Path]:
   return pruned
 
 
+@cache
+def _require_ctags_json() -> None:
+  """Check the ctags capability once per process, when first needed."""
+  message = (
+    "C redaction requires Universal Ctags with JSON support. "
+    "Ensure `ctags` on PATH points to that installation."
+  )
+  try:
+    result = subprocess.run(
+      ["ctags", "--list-features"],
+      check=True,
+      capture_output=True,
+      text=True,
+    )
+  except (OSError, subprocess.CalledProcessError) as exc:
+    raise RedactionError(message) from exc
+  # Feature listings may contain a header and descriptions after feature names.
+  if not any(line.split()[0] == "json" for line in result.stdout.splitlines() if line.strip()):
+    raise RedactionError(message)
+
+
 def _parse_ctags_functions(path: Path) -> list[dict[str, Any]]:
+  _require_ctags_json()
   try:
     result = subprocess.run(
       [

@@ -34,14 +34,3 @@ obj/
 # Test output
 test_results/
 coverage/
-
-# Temporary files
-*.tmp
-*.temp
-*.log
-
-# Course-specific (you may want to ignore)
-# grades/
-# solutions/
-.venv/
-__pycache__/
